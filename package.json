@@ -29,7 +29,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "examples": "tsx examples/generate.ts"
+    "examples": "tsx examples/generate.ts",
+    "preview": "npm run build && npm run examples && npx --yes serve -l tcp://0.0.0.0:5173 ."
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",

@@ -94,18 +94,10 @@ npm run examples    # renders every data set to examples/output/ (open index.htm
 - 3D uses a software painter's-algorithm renderer with flat shading: great for dozens of faces, not thousands. Use `lowpoly` or `style.detail` for large grids. Some depth-sorting artifacts at extreme angles are possible.
 - Feature perception varies; Chernoff faces suit exploration more than precise comparison. Which variable goes to which feature matters (see `PERCEPTUAL_PRIORITY`).
 
-## Sharing a dev build over Tailscale
-
-`scripts/tunnel` publishes any local port to your tailnet over HTTPS from a container without TUN or root (userspace networking), so it works for any dev server, not just this one.
+## Previewing a dev build
 
 ```bash
-export TAILSCALE_AUTHKEY=tskey-auth-...   # reusable + ephemeral + tagged key
-scripts/dev-share          # build, serve on :5173, publish; prints the https://<host>.<tailnet>.ts.net URL
-scripts/tunnel up 3000     # or publish any other port
-scripts/tunnel status
-scripts/tunnel stop
+npm run preview     # build, regenerate examples, serve the repo on 0.0.0.0:5173
 ```
 
-HTTPS must be enabled for your tailnet (admin console → DNS → HTTPS Certificates). Only devices on your tailnet can open the URL. The first request after start-up can take a few seconds while the Let's Encrypt certificate is issued.
-
-After the first `up`, the login is saved, so `scripts/tunnel restart` and later `up` calls don't need the key. To reach the tailnet from inside the container (e.g. to test the URL), use the local SOCKS5 proxy: `curl --socks5-hostname localhost:1055 https://<node>.<tailnet>.ts.net/`.
+Then open `/examples/playground.html` (sliders) or `/examples/output/index.html` (gallery). It listens on all interfaces so it can be reached from outside a container; when running in a [wsl-factory](https://github.com/romangurovich/wsl-factory) sandbox, run `factory share 5173` on the host to get a tailnet-only HTTPS URL.
