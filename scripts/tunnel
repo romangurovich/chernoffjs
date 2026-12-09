@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Share a local dev server with your tailnet, from a container without TUN or root.
+#
+#   scripts/tunnel up <port>   install tailscale if needed, join the tailnet, publish <port> over HTTPS
+#   scripts/tunnel status      show tunnel state and URL
+#   scripts/tunnel restart     restart the daemon, keeping the node logged in
+#   scripts/tunnel stop        unpublish and log out (the ephemeral node disappears)
+#
+# Needs TAILSCALE_AUTHKEY for the first `up` (later runs reuse the saved login). Optional:
+#   TS_HOSTNAME    node name            (default: chernoffjs-dev)
+#   TS_HTTPS_PORT  public HTTPS port    (default: 443; tailscale allows 443, 8443, 10000)
+#   TS_SOCKS5_PORT local SOCKS5 proxy into the tailnet (default: 1055), e.g. curl --socks5-hostname localhost:1055 https://<node>.ts.net
+set -euo pipefail
+
+BIN="${TS_BIN_DIR:-$HOME/.local/bin}"
+STATE="${TS_STATE_DIR:-$HOME/.local/state/tailscale-userspace}"
+SOCK="$STATE/tailscaled.sock"
+HOSTNAME_="${TS_HOSTNAME:-chernoffjs-dev}"
+HTTPS_PORT="${TS_HTTPS_PORT:-443}"
+ts() { "$BIN/tailscale" --socket="$SOCK" "$@"; }
+
+install_tailscale() {
+  [ -x "$BIN/tailscale" ] && [ -x "$BIN/tailscaled" ] && return
+  echo "Installing tailscale to $BIN ..."
+  local arch; case "$(uname -m)" in x86_64) arch=amd64;; aarch64|arm64) arch=arm64;; *) echo "unsupported arch"; exit 1;; esac
+  local file; file=$(curl -fsS https://pkgs.tailscale.com/stable/ | grep -o "tailscale_[0-9.]*_${arch}.tgz" | head -1)
+  local tmp; tmp=$(mktemp -d)
+  curl -fsS "https://pkgs.tailscale.com/stable/$file" | tar -xz -C "$tmp" --strip-components=1
+  mkdir -p "$BIN"; install -m755 "$tmp/tailscale" "$tmp/tailscaled" "$BIN/"; rm -rf "$tmp"
+}
+
+daemon_up() { [ -S "$SOCK" ] && ts status >/dev/null 2>&1; }
+
+start_daemon() {
+  mkdir -p "$STATE"
+  if ! daemon_up; then
+    # --statedir (not just --state) gives tailscaled a var root to keep HTTPS certs in;
+    # without it `tailscale serve --https` fails every handshake with "no TailscaleVarRoot".
+    nohup "$BIN/tailscaled" --tun=userspace-networking --statedir="$STATE" --socket="$SOCK" --socks5-server="localhost:${TS_SOCKS5_PORT:-1055}" >"$STATE/tailscaled.log" 2>&1 &
+    for _ in $(seq 20); do daemon_up && break; sleep 0.5; done
+  fi
+}
+
+logged_in() { ts status --json 2>/dev/null | grep -q '"BackendState": *"Running"'; }
+
+cmd_up() {
+  local port="${1:?usage: tunnel up <port>}"
+  curl -fsS -m 3 -o /dev/null "http://localhost:$port/" || echo "warning: nothing answering on localhost:$port yet"
+  install_tailscale
+  start_daemon
+  # A node that is still logged in (saved state) reconnects without a key.
+  for _ in $(seq 10); do logged_in && break; sleep 0.5; done
+  if ! logged_in; then
+    : "${TAILSCALE_AUTHKEY:?Set TAILSCALE_AUTHKEY (reusable, ephemeral key from the Tailscale admin console)}"
+    ts up --authkey="$TAILSCALE_AUTHKEY" --hostname="$HOSTNAME_" --accept-dns=false >/dev/null
+  fi
+  ts serve --bg --https="$HTTPS_PORT" "http://127.0.0.1:$port"
+  cmd_status
+}
+
+# Restart the daemon but keep the node logged in (e.g. after upgrading tailscale or changing flags).
+cmd_restart() {
+  pkill -f "tailscaled.*$SOCK" 2>/dev/null || true
+  for _ in $(seq 20); do pgrep -f "tailscaled.*$SOCK" >/dev/null || break; sleep 0.25; done
+  rm -f "$SOCK"
+  start_daemon
+  for _ in $(seq 20); do logged_in && break; sleep 0.5; done
+  cmd_status
+}
+
+cmd_status() {
+  daemon_up || { echo "tunnel: not running"; return 1; }
+  ts serve status
+}
+
+cmd_stop() {
+  if daemon_up; then ts serve reset || true; ts logout || true; fi
+  pkill -f "tailscaled.*$SOCK" 2>/dev/null || true
+  echo "tunnel stopped"
+}
+
+case "${1:-}" in
+  up) shift; cmd_up "$@";;
+  status) cmd_status;;
+  restart) cmd_restart;;
+  stop) cmd_stop;;
+  *) sed -n '2,12p' "$0"; exit 1;;
+esac
