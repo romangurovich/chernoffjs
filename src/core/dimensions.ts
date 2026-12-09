@@ -79,7 +79,7 @@ export function mapRows(rows: Row[], dimensions: Dimension[]): FaceParams[] {
  * exploration; hand-written dimensions are better for presentation.
  *
  * @param columns Column names, most important first.
- * @param features Features to use, most salient first. Defaults to {@link PERCEPTUAL_PRIORITY}.
+ * @param features Features to use, most salient first. Defaults to `PERCEPTUAL_PRIORITY`.
  */
 export function autoDimensions(columns: string[], features: readonly FeatureName[] = PERCEPTUAL_PRIORITY): Dimension[] {
   if (columns.length > features.length) {

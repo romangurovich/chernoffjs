@@ -30,13 +30,22 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "examples": "tsx examples/generate.ts",
-    "preview": "npm run build && npm run examples && npx --yes serve -l tcp://0.0.0.0:5173 ."
+    "preview": "npm run docs:build && npm run docs:preview",
+    "docs:api": "typedoc",
+    "docs:dev": "npm run docs:api && vitepress dev docs --host 0.0.0.0 --port 5173",
+    "docs:build": "npm run docs:api && vitepress build docs",
+    "docs:preview": "vitepress preview docs --host 0.0.0.0 --port 5173"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "typedoc": "^0.28.20",
+    "typedoc-plugin-markdown": "^4.14.1",
+    "typedoc-vitepress-theme": "^1.1.4",
+    "typescript": "~6.0",
+    "vitepress": "^1.6.4",
+    "vitest": "^5.1.2",
+    "vue": "^3.5.47"
   }
 }

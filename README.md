@@ -1,103 +1,88 @@
 # chernoffjs
 
-Chernoff faces for the web, in TypeScript. Encode up to 16 variables as facial features and draw them as **2D SVG** or **3D shaded SVG** faces. No runtime dependencies, no canvas or WebGL needed, works in Node and the browser.
+Chernoff faces for the web, in TypeScript. Encode up to 16 variables as facial features and draw them as **2D SVG** or **sculpted, softly lit 3D heads**. No runtime dependencies; works in Node and the browser.
 
-![Cars as 2D cartoon faces](docs/images/cars-2d-cartoon.svg)
-![A 3D face from three angles](docs/images/hero-3d.svg)
+**Documentation, live playground and gallery:** run `npm run docs:dev` (or see [Docs site](#docs-site)).
 
-## Install and quick start
+![Motor Trend cars as 2D portrait faces](docs/public/images/cars-portrait.svg)
+![A 3D face from three angles](docs/public/images/hero-3d.svg)
+
+## Quick start
 
 ```bash
-npm install chernoffjs   # or clone this repo and run `npm run build`
+npm install chernoffjs
 ```
 
 ```ts
-import { DATASETS, mapRows, renderGrid, renderFace2D, renderFace3D } from 'chernoffjs';
+import { DATASETS, mapRows, renderGrid, renderFace2D, renderFace3D, portrait2D } from 'chernoffjs';
 
-// 1. One face from hand-set features (each 0..1, 0.5 = neutral)
-const svg = renderFace2D({ mouthCurve: 0.9, eyeSize: 0.7 }, { width: 240, height: 240 });
+// One face: 16 features in [0, 1], anything omitted is neutral (0.5)
+const svg2d = renderFace2D({ mouthCurve: 0.9, eyeSize: 0.7 }, { width: 240, height: 240, template: portrait2D });
+const svg3d = renderFace3D({ mouthCurve: 0.9, eyeSize: 0.7 }, { width: 240, height: 240, yaw: -20 });
 
-// 2. A data set → faces → labelled grid
+// A data set → faces → labelled grid
 const cars = DATASETS.cars;
 const faces = mapRows(cars.rows, cars.dimensions);
-const grid = renderGrid(
-  faces.map((params, i) => ({ params, label: String(cars.rows[i]!.model) })),
-  { columns: 5, title: cars.name },
-);
-
-// 3. Same faces in 3D
-const grid3d = renderGrid(items, { mode: '3d', face3d: { yaw: -18, pitch: 8 } });
+const grid = renderGrid(faces.map((params, i) => ({ params, label: String(cars.rows[i]!.model) })), { columns: 5 });
 ```
 
-All render functions return SVG strings. `face2DNode` / `face3DNode` return the underlying node tree if you want to embed or post-process it.
+## What's inside
 
-## Concepts
+| | |
+|---|---|
+| **Features** | `headWidth`, `headHeight`, `jawWidth`, `eyeSize`, `eyeSpacing`, `eyeSlant`, `pupilSize`, `browHeight`, `browSlant`, `noseLength`, `noseWidth`, `mouthWidth`, `mouthCurve`, `mouthOpen`, `mouthHeight`, `earSize` |
+| **Mapping** | `mapRows(rows, dimensions)` with per-column `domain`, `range`, `invert`, `scale: 'linear' \| 'sqrt' \| 'log'`; `autoDimensions` for quick looks |
+| **2D templates** | `classic` (line art), `portrait` (shaded facial planes, hair, color), `cartoon`, `minimal` |
+| **3D templates** | `realistic` (painted, soft light), `clay` (monochrome sculpt), `lowpoly` (faceted, fastest) |
+| **2D primitives** | smooth head contour, almond eyes with lids and iris, tapered brows, drawn nose, lips with cupid's bow, detailed ears, `smoothPath` |
+| **3D sculpt** | skull with a face plane and tapered jaw; brow ridge, eye sockets and lids, cheekbones, nose (bridge, alae, nostrils), lips, philtrum, chin, hair — each a swappable sculpt feature |
+| **3D rendering** | built-in rasterizer: z-buffer, per-pixel lighting, ambient occlusion, anti-aliasing; PNG/data-URL/canvas output; optional vector (SVG polygon) renderer; OBJ export |
+| **Data sets** | `iris` (species means), `cars` (20 rows of `mtcars`), `cities` (synthetic) |
 
-| Layer | What it is | Where |
-|---|---|---|
-| **Features** | 16 named values in `[0, 1]` (`eyeSize`, `mouthCurve`, `browSlant`, …). `FEATURES` lists them with low/high meanings. | `core/features` |
-| **Dimensions** | Your data → features. A `Dimension` maps a column to a feature with optional `domain`, `range`, `invert`, `scale`. | `core/dimensions` |
-| **Primitives** | Pure functions returning SVG nodes (2D: `head`, `eye`, `brow`, `nose`, `mouth`, `ear`, …) or meshes (3D: `ellipsoid`, `tube`, `quadratic`). | `face2d/primitives`, `face3d/geometry` |
-| **Layout** | Turns features into geometry (positions, sizes, angles) once per face so parts stay consistent. | `face2d/layout`, `face3d/layout` |
-| **Templates** | Ordered lists of *parts* built from primitives. Built in: 2D `classic`, `minimal`, `cartoon`; 3D `classic`, `lowpoly`. | `face2d/templates`, `face3d/templates` |
-| **Renderers** | `renderFace2D`, `renderFace3D`, `renderGrid`, `toOBJ`. | `render`, `face3d/render` |
+![2D templates](docs/public/images/template-2d-classic.svg)
+![Portrait template](docs/public/images/template-2d-portrait.svg)
+![Clay template](docs/public/images/template-3d-clay.svg)
 
-See [docs/GUIDE.md](docs/GUIDE.md) for the details below with more examples.
-
-### Customizable dimensions
-
-- **Canvas size**: `width`, `height`; in 2D `fit: 'stretch'` also deforms the face to fill a non-square box.
-- **3D head proportions**: `dimensions: { scale: [width, height, depth] }`.
-- **Feature ranges**: `ranges` overrides how far each feature swings (e.g. `{ eyeRx: [2, 12], browAngle: [-40, 40] }`).
-- **Data mapping**: `domain`, `range`, `invert`, `scale: 'linear' | 'sqrt' | 'log'` per `Dimension`.
-- **Style**: `style` colors (2D `skin`, `outline`, …; 3D `skin`, `lips`, `detail` mesh resolution).
-- **3D camera**: `yaw`, `pitch`, `distance` (`Infinity` = orthographic), `light`, `ambient`.
-
-### Custom templates
+## Customizing
 
 ```ts
-import { classic2D, replacePart, addPart, removePart, primitives2D as P } from 'chernoffjs';
+import { classic2D, replacePart, addPart, primitives2D as P, realistic3D, setSculpt, bump, SKIN_TONES } from 'chernoffjs';
 
-let t = removePart(classic2D, 'ears');
-t = replacePart(t, 'nose', ({ g }) => P.circle(g.cx, g.noseTop + g.noseLen, g.noseWidth / 2, { fill: 'red' }));
-t = addPart(t, { id: 'hat', build: ({ g }) => P.path(`M${g.cx - 20} 12h40`, { stroke: '#222' }) }, 'eyes');
-renderFace2D({}, { template: t });
+// 2D: swap or add parts
+const t2 = replacePart(classic2D, 'nose', ({ g }) => P.circle(g.cx, g.noseTop + g.noseLen, g.noseHalf, { fill: '#d33' }));
+
+// 3D: add a sculpt feature, restyle, reshape
+const t3 = setSculpt(realistic3D, {
+  id: 'dimples',
+  displace: (x, y, g) => -0.012 * bump(Math.abs(x) - g.mouth.halfWidth * 1.25, y - g.mouth.y, 0.025, 0.03),
+});
+renderFace3D(params, { template: t3, style: { skin: SKIN_TONES.tan }, dimensions: { scale: [1.1, 1, 0.85] }, ranges: { mouthCurve: [-0.12, 0.12] } });
 ```
 
-3D works the same with `replacePart3D`, `addPart3D`, `removePart3D` and `parts3D`. Export meshes with `toOBJ(buildFace3D(params))`.
+## Docs site
 
-## Data sets
+The `docs/` folder is a VitePress site with live, interactive examples (3D faces render in a Web Worker) and a generated API reference.
 
-Bundled in `DATASETS`, each with a hand-picked encoding in `dimensions`:
+```bash
+npm run docs:dev       # dev server on 0.0.0.0:5173 (regenerates the API reference first)
+npm run docs:build     # static site in docs/.vitepress/dist
+npm run preview        # build, then serve the built site on 0.0.0.0:5173
+```
 
-| id | Rows | Source |
-|---|---|---|
-| `iris` | 3 species means | Fisher (1936) |
-| `cars` | 20 cars | Motor Trend 1974 (`mtcars` subset) |
-| `cities` | 12 fictional cities | **Synthetic**, invented for demos |
+`.github/workflows/docs.yml` publishes it to GitHub Pages on pushes to `main`.
 
-Pass your own `rows` (arrays of objects) to `mapRows`; use `autoDimensions(columns)` for a quick first look.
-
-## Examples and development
+## Development
 
 ```bash
 npm install
-npm test            # vitest
-npm run build       # → dist/
-npm run examples    # renders every data set to examples/output/ (open index.html)
+npm test               # vitest
+npm run typecheck
+npm run build          # → dist/
+npm run examples       # regenerates docs/public images; full gallery in examples/output/
 ```
-
-`examples/playground.html` has sliders for every feature (build first, then serve the repo root).
 
 ## Limitations
 
-- 3D uses a software painter's-algorithm renderer with flat shading: great for dozens of faces, not thousands. Use `lowpoly` or `style.detail` for large grids. Some depth-sorting artifacts at extreme angles are possible.
-- Feature perception varies; Chernoff faces suit exploration more than precise comparison. Which variable goes to which feature matters (see `PERCEPTUAL_PRIORITY`).
-
-## Previewing a dev build
-
-```bash
-npm run preview     # build, regenerate examples, serve the repo on 0.0.0.0:5173
-```
-
-Then open `/examples/playground.html` (sliders) or `/examples/output/index.html` (gallery). It listens on all interfaces so it can be reached from outside a container; when running in a [wsl-factory](https://github.com/romangurovich/wsl-factory) sandbox, run `factory share 5173` on the host to get a tailnet-only HTTPS URL.
+- 3D faces are rendered on the CPU: about 90 ms at 150 px and 280 ms at 300 px in Node. For many faces in a browser, render in a Web Worker (`rasterizeFace3D` returns transferable pixels), or use 2D.
+- The vector 3D renderer sorts triangles back to front and can show small sorting artifacts; the raster renderer is the default for that reason.
+- Chernoff faces suit exploration more than precise comparison. Which variable goes to which feature matters — see the guide's "Designing good encodings".

@@ -52,7 +52,7 @@ export function faceParams(partial: Partial<FaceParams> = {}): FaceParams {
 
 /**
  * Features ordered roughly by how readily people perceive them. Used by
- * {@link autoDimensions} so that the first columns of a data set land on the
+ * `autoDimensions` so that the first columns of a data set land on the
  * most noticeable features.
  */
 export const PERCEPTUAL_PRIORITY: readonly FeatureName[] = [

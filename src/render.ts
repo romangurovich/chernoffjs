@@ -2,9 +2,11 @@ import { group, node, svgDocument, type SvgNode } from './core/svg.js';
 import { faceParams, type FaceParams } from './core/features.js';
 import { buildFace2D, classic2D, type Style2D, type Template2D } from './face2d/templates.js';
 import type { Ranges2D } from './face2d/layout.js';
-import { buildFace3D, classic3D, type Style3D, type Template3D } from './face3d/templates.js';
-import type { Dimensions3D, Ranges3D } from './face3d/layout.js';
+import { buildFace3D, realistic3D, type Style3D, type Template3D } from './face3d/templates.js';
+import { FACE_FRAME_RADIUS, type Dimensions3D, type Ranges3D } from './face3d/layout.js';
 import { renderMeshes, type Camera3D } from './face3d/render.js';
+import { rasterize } from './face3d/raster.js';
+import { toDataURL, type RasterImage } from './core/png.js';
 
 export interface Render2DOptions {
   width?: number;
@@ -27,6 +29,12 @@ export interface Render3DOptions extends Camera3D {
   /** Scale the head's width/height/depth independently, see {@link Dimensions3D}. */
   dimensions?: Dimensions3D;
   background?: string;
+  /** Override the template's renderer: `raster` (smooth PNG) or `vector` (SVG polygons). */
+  renderer?: 'raster' | 'vector';
+  /** Raster only: samples per pixel per axis (anti-aliasing). Default 2. */
+  supersample?: number;
+  /** Raster only: faceted shading. Default from the template. */
+  flatShading?: boolean;
 }
 
 /** Draw one face as an SVG node in a `width × height` box (no `<svg>` wrapper). */
@@ -46,13 +54,57 @@ export function renderFace2D(params: Partial<FaceParams>, o: Render2DOptions = {
   return svgDocument([face2DNode(params, o)], w, h, { background: o.background });
 }
 
-/** Draw one face as an SVG node (polygons) in a `width × height` box. */
-export function face3DNode(params: Partial<FaceParams>, o: Render3DOptions = {}): SvgNode {
-  const meshes = buildFace3D(faceParams(params), o.template ?? classic3D, o);
-  return renderMeshes(meshes, o.width ?? 200, o.height ?? 200, o);
+/**
+ * Fill in size-dependent defaults: mesh detail follows the output size (small
+ * grid cells don't need 40k-vertex heads), and every face is framed at the
+ * same scale so head-size differences survive.
+ */
+function resolve3D(o: Render3DOptions): Render3DOptions & { template: Template3D } {
+  const template = o.template ?? realistic3D;
+  const w = o.width ?? 200, h = o.height ?? 200;
+  const sx = o.dimensions?.scale ? Math.max(...o.dimensions.scale) : 1;
+  const style = { ...o.style };
+  if (style.detail === undefined && template.style?.detail === undefined) style.detail = Math.min(1, Math.max(0.4, Math.min(w, h) / 380));
+  const cam = template.camera ?? {};
+  return {
+    ...cam, ...o, template, style,
+    lighting: { ...cam.lighting, ...o.lighting },
+    flatShading: o.flatShading ?? cam.flatShading,
+    frameRadius: o.frameRadius ?? FACE_FRAME_RADIUS * sx,
+  };
 }
 
-/** Draw one face as a standalone 3D-looking SVG string. */
+/** Render one face to RGBA pixels with the rasterizer (works anywhere, no canvas needed). */
+export function rasterizeFace3D(params: Partial<FaceParams>, o: Render3DOptions = {}): RasterImage {
+  const r = resolve3D(o);
+  return rasterize(buildFace3D(faceParams(params), r.template, r), r.width ?? 200, r.height ?? 200, r);
+}
+
+/**
+ * Draw one face onto a canvas (browser or OffscreenCanvas), sized to the
+ * canvas. Uses the rasterizer regardless of the template's renderer.
+ */
+export function drawFace3D(
+  canvas: { width: number; height: number; getContext(id: '2d'): unknown },
+  params: Partial<FaceParams>,
+  o: Omit<Render3DOptions, 'width' | 'height'> = {},
+): void {
+  const img = rasterizeFace3D(params, { ...o, width: canvas.width, height: canvas.height });
+  const ctx = canvas.getContext('2d') as { putImageData(d: ImageData, x: number, y: number): void } | null;
+  ctx?.putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
+}
+
+/** Draw one face as an SVG node in a `width × height` box: an embedded PNG (raster) or polygons (vector). */
+export function face3DNode(params: Partial<FaceParams>, o: Render3DOptions = {}): SvgNode {
+  const r = resolve3D(o);
+  const w = r.width ?? 200, h = r.height ?? 200;
+  const meshes = buildFace3D(faceParams(params), r.template, r);
+  if ((r.renderer ?? r.template.renderer ?? 'raster') === 'vector') return renderMeshes(meshes, w, h, r);
+  const img = rasterize(meshes, w, h, { ...r, background: undefined });
+  return node('image', { width: w, height: h, href: toDataURL(img) });
+}
+
+/** Draw one face as a standalone SVG string. */
 export function renderFace3D(params: Partial<FaceParams>, o: Render3DOptions = {}): string {
   return svgDocument([face3DNode(params, o)], o.width ?? 200, o.height ?? 200, { background: o.background });
 }

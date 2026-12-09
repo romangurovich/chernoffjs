@@ -1,28 +1,40 @@
 import { lerp } from '../core/math.js';
 import type { FaceParams } from '../core/features.js';
+import { headProfile, profileHalfWidth } from './primitives.js';
 
 /**
- * Resolved 2D geometry in a 100 × 100 design space. Computed once per face
- * from {@link FaceParams} and shared by every part of a template, so parts
- * stay consistent (e.g. brows always sit above the eyes, the mouth below the
- * nose).
- *
- * `ranges` lets you widen or narrow how far each feature can swing, i.e. the
- * customizable "dimensions" of the face.
+ * Resolved 2D geometry in a 100 × 100 design space (y grows downwards),
+ * computed once per face so every part agrees: brows sit above the eyes,
+ * the mouth below the nose, the mouth stays inside the jaw.
  */
 export interface Layout2D {
   cx: number; cy: number;
-  headRx: number; headRy: number; jaw: number;
-  eyeY: number; eyeDx: number; eyeRx: number; eyeRy: number; eyeTilt: number; pupil: number;
-  browY: number; browLen: number; browSlope: number;
-  noseTop: number; noseLen: number; noseWidth: number;
-  mouthY: number; mouthRx: number; mouthCurve: number; mouthOpen: number;
-  earRx: number; earRy: number;
+  headRx: number; headRy: number;
+  /** Jaw width `0..1` (0 = pointed chin, 1 = square jaw). */
+  jaw: number;
+  eyeY: number; eyeDx: number;
+  /** Half width and half height of the eye opening. */
+  eyeRx: number; eyeRy: number;
+  /** Degrees, positive = outer corners up. */
+  eyeTilt: number;
+  iris: number; pupil: number;
+  browY: number; browLen: number; browThickness: number;
+  /** Degrees, positive = inner ends down (angry). */
+  browAngle: number;
+  /** `tan(browAngle)`, kept for simple line brows. */
+  browSlope: number;
+  /** Nose root (eye line), length to the base, half width of the wings. */
+  noseTop: number; noseLen: number; noseHalf: number;
+  /** Full nose width (= 2 × noseHalf). */
+  noseWidth: number;
+  mouthY: number; mouthRx: number; mouthCurve: number; mouthOpen: number; lipThickness: number;
+  /** Ear height; `earRx`/`earRy` give an elliptical approximation. */
+  earH: number; earRx: number; earRy: number;
 }
 
 export type Range = [number, number];
 
-/** Min/max geometry per feature (in design-space units or degrees). */
+/** Min/max geometry per feature (design-space units or degrees). */
 export interface Ranges2D {
   headRx: Range; headRy: Range; jaw: Range;
   eyeRx: Range; eyeDx: Range; eyeTilt: Range; pupil: Range;
@@ -33,12 +45,12 @@ export interface Ranges2D {
 }
 
 export const DEFAULT_RANGES_2D: Ranges2D = {
-  headRx: [26, 40], headRy: [33, 46], jaw: [0.3, 1],
-  eyeRx: [3, 9], eyeDx: [0.25, 0.55], eyeTilt: [-22, 22], pupil: [0.25, 0.85],
-  browLift: [1.5, 10], browAngle: [-25, 25],
-  noseLen: [4, 17], noseWidth: [3, 14],
-  mouthRx: [0.18, 0.7], mouthCurve: [-9, 9], mouthOpen: [-10, 10], mouthLevel: [0, 1],
-  ear: [1.5, 7],
+  headRx: [27, 39], headRy: [35, 45], jaw: [0, 1],
+  eyeRx: [3.2, 8.2], eyeDx: [0.3, 0.5], eyeTilt: [-18, 18], pupil: [0.22, 0.78],
+  browLift: [0, 6.5], browAngle: [-24, 24],
+  noseLen: [11, 22], noseWidth: [5.5, 12],
+  mouthRx: [0.2, 0.55], mouthCurve: [-6, 6], mouthOpen: [-9, 9], mouthLevel: [0.1, 0.8],
+  ear: [12, 25],
 };
 
 export function layout2D(p: FaceParams, ranges: Partial<Ranges2D> = {}): Layout2D {
@@ -47,38 +59,36 @@ export function layout2D(p: FaceParams, ranges: Partial<Ranges2D> = {}): Layout2
   const cx = 50, cy = 50;
   const headRx = at(R.headRx, p.headWidth);
   const headRy = at(R.headRy, p.headHeight);
-  const jaw = headRx * at(R.jaw, p.jawWidth);
+  const jaw = at(R.jaw, p.jawWidth);
 
+  const eyeY = cy - headRy * 0.06;
   const eyeRx = at(R.eyeRx, p.eyeSize);
-  const eyeRy = eyeRx * 0.8;
-  const eyeY = cy - headRy * 0.2;
-  const eyeDx = headRx * at(R.eyeDx, p.eyeSpacing);
-  const pupil = eyeRy * at(R.pupil, p.pupilSize);
+  const eyeRy = eyeRx * 0.46;
+  const iris = eyeRy * 1.3;
+  const browAngle = at(R.browAngle, p.browSlant);
 
-  const browY = eyeY - eyeRy - at(R.browLift, p.browHeight);
-  const browLen = eyeRx * 1.7;
-  const browSlope = Math.tan((at(R.browAngle, p.browSlant) * Math.PI) / 180);
-
-  const noseTop = eyeY + eyeRy + 1.5;
+  const noseTop = eyeY;
   const noseLen = at(R.noseLen, p.noseLength);
-  const noseWidth = at(R.noseWidth, p.noseWidth);
+  const noseHalf = at(R.noseWidth, p.noseWidth) / 2;
 
-  const lowest = cy + headRy - 5;
-  const lo = noseTop + noseLen + noseWidth * 0.3 + 4;
+  const lowest = cy + headRy * 0.8;
+  const lo = noseTop + noseLen + noseHalf * 0.6 + 3.5;
   const mouthY = Math.min(lowest, lo + (lowest - lo) * at(R.mouthLevel, p.mouthHeight));
+  // Keep the mouth well inside the jaw at its height (and at the lower lip, a little lower).
+  const profile = headProfile(jaw);
+  const room = headRx * Math.min(profileHalfWidth(profile, (mouthY - cy) / headRy), profileHalfWidth(profile, (mouthY + 4 - cy) / headRy)) * 0.72;
 
-  // Keep the mouth inside the (jaw-narrowed) head outline.
-  const u = Math.min(1, Math.max(0, (mouthY - cy) / headRy));
-  const roomAtMouth = lerp(headRx, jaw, u) * Math.sqrt(1 - u * u) * 0.8;
-
-  const earRx = at(R.ear, p.earSize);
+  const earH = at(R.ear, p.earSize);
   return {
     cx, cy, headRx, headRy, jaw,
-    eyeY, eyeDx, eyeRx, eyeRy, eyeTilt: at(R.eyeTilt, p.eyeSlant), pupil,
-    browY, browLen, browSlope,
-    noseTop, noseLen, noseWidth,
-    mouthY, mouthRx: Math.min(headRx * at(R.mouthRx, p.mouthWidth), roomAtMouth),
+    eyeY, eyeDx: headRx * at(R.eyeDx, p.eyeSpacing), eyeRx, eyeRy, eyeTilt: at(R.eyeTilt, p.eyeSlant),
+    iris, pupil: iris * at(R.pupil, p.pupilSize),
+    browY: eyeY - eyeRy * 2.6 - at(R.browLift, p.browHeight), browLen: eyeRx * 2.5, browThickness: 2.6,
+    browAngle, browSlope: Math.tan((browAngle * Math.PI) / 180),
+    noseTop, noseLen, noseHalf, noseWidth: noseHalf * 2,
+    mouthY, mouthRx: Math.min(headRx * at(R.mouthRx, p.mouthWidth), room),
     mouthCurve: at(R.mouthCurve, p.mouthCurve), mouthOpen: Math.max(0, at(R.mouthOpen, p.mouthOpen)),
-    earRx, earRy: earRx * 1.6,
+    lipThickness: 2.3,
+    earH, earRx: earH * 0.3, earRy: earH * 0.5,
   };
 }

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": [
+    "src/core/*.ts",
+    "src/face2d/*.ts",
+    "src/face3d/*.ts",
+    "src/datasets/index.ts",
+    "src/render.ts"
+  ],
+  "tsconfig": "tsconfig.build.json",
+  "out": "docs/api",
+  "plugin": [
+    "typedoc-plugin-markdown",
+    "typedoc-vitepress-theme"
+  ],
+  "docsRoot": "docs",
+  "readme": "none",
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "hideGenerator": true,
+  "categorizeByGroup": true,
+  "outputFileStrategy": "modules",
+  "entryFileName": "index",
+  "sidebar": {
+    "autoConfiguration": true,
+    "format": "vitepress",
+    "pretty": true
+  },
+  "disableSources": true,
+  "entryPointStrategy": "resolve",
+  "exclude": [
+    "src/index.ts"
+  ]
+}
