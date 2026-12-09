@@ -2,7 +2,7 @@
 
 Chernoff faces for the web, in TypeScript. Encode up to 16 variables as facial features and draw them as **2D SVG** or **sculpted, softly lit 3D heads**. No runtime dependencies; works in Node and the browser.
 
-**Documentation, live playground and gallery:** run `npm run docs:dev` (or see [Docs site](#docs-site)).
+**Documentation, live playground and gallery:** https://romangurovich.github.io/chernoffjs/ (or run `npm run docs:dev` locally).
 
 ![Motor Trend cars as 2D portrait faces](docs/public/images/cars-portrait.svg)
 ![A 3D face from three angles](docs/public/images/hero-3d.svg)

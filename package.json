@@ -17,6 +17,15 @@
   ],
   "sideEffects": false,
   "license": "MIT",
+  "author": "Roman Gurovich",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/romangurovich/chernoffjs.git"
+  },
+  "homepage": "https://romangurovich.github.io/chernoffjs/",
+  "bugs": {
+    "url": "https://github.com/romangurovich/chernoffjs/issues"
+  },
   "keywords": [
     "chernoff",
     "faces",
