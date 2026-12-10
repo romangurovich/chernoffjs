@@ -1,6 +1,6 @@
 name: Docs
 
-# Builds the docs site and deploys it to Cloudflare Pages (https://chernoffjs.0to1.pro).
+# Builds the docs site and deploys it to Cloudflare Pages (https://chernoff.dev).
 # Needs repository secrets CLOUDFLARE_API_TOKEN (Cloudflare Pages: Edit) and CLOUDFLARE_ACCOUNT_ID.
 
 on:

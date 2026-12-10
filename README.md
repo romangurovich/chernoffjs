@@ -2,7 +2,7 @@
 
 Chernoff faces for the web, in TypeScript. Encode up to 16 variables as facial features and draw them as **2D SVG** or **sculpted, softly lit 3D heads**. No runtime dependencies; works in Node and the browser.
 
-**Documentation, live playground and gallery:** https://chernoffjs.0to1.pro (or run `npm run docs:dev` locally).
+**Documentation, live playground and gallery:** https://chernoff.dev (or run `npm run docs:dev` locally).
 
 ![Motor Trend cars as 2D portrait faces](docs/public/images/cars-portrait.svg)
 ![A 3D face from three angles](docs/public/images/hero-3d.svg)
@@ -69,7 +69,7 @@ npm run docs:build     # static site in docs/.vitepress/dist
 npm run preview        # build, then serve the built site on 0.0.0.0:5173
 ```
 
-`.github/workflows/docs.yml` deploys it to Cloudflare Pages at https://chernoffjs.0to1.pro on pushes to `main` (pull requests get preview URLs). It needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+`.github/workflows/docs.yml` deploys it to Cloudflare Pages at https://chernoff.dev on pushes to `main` (pull requests get preview URLs). It needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 ## Development
 
